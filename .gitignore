@@ -1,0 +1,12 @@
+# Backup & logs
+results/*.log
+results/backup_*/
+
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo

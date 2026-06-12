@@ -1,0 +1,38 @@
+[
+  {
+    "id": "zsh-autosuggestions",
+    "name": "zsh-autosuggestions",
+    "repo": "https://github.com/zsh-users/zsh-autosuggestions",
+    "description": "根据历史记录自动建议命令",
+    "in_plugins_array": "true",
+    "fpath_line": "",
+    "extra_source": ""
+  },
+  {
+    "id": "zsh-completions",
+    "name": "zsh-completions",
+    "repo": "https://github.com/zsh-users/zsh-completions",
+    "description": "额外的 Tab 补全定义",
+    "in_plugins_array": "true",
+    "fpath_line": "fpath+=${ZSH_CUSTOM:-${ZSH:-~/.oh-my-zsh}/custom}/plugins/zsh-completions/src",
+    "extra_source": ""
+  },
+  {
+    "id": "zsh-syntax-highlighting",
+    "name": "zsh-syntax-highlighting",
+    "repo": "https://github.com/zsh-users/zsh-syntax-highlighting",
+    "description": "实时命令语法高亮",
+    "in_plugins_array": "false",
+    "fpath_line": "",
+    "extra_source": "source $ZSH_CUSTOM/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"
+  },
+  {
+    "id": "fzf-tab",
+    "name": "fzf-tab",
+    "repo": "https://github.com/Aloxaf/fzf-tab",
+    "description": "用 fzf 替换默认 Tab 补全菜单",
+    "in_plugins_array": "true",
+    "fpath_line": "",
+    "extra_source": ""
+  }
+]

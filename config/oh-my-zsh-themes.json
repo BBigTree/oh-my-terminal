@@ -1,0 +1,11 @@
+[
+  {
+    "id": "powerlevel10k",
+    "name": "Powerlevel10k",
+    "repo": "https://github.com/romkatv/powerlevel10k",
+    "description": "功能强大、高度可定制的 ZSH 主题",
+    "zsh_theme_value": "powerlevel10k/powerlevel10k",
+    "config_file": "p10k.zsh",
+    "required_fonts": ["MesloLGS NF"]
+  }
+]

@@ -1,0 +1,79 @@
+[
+  {
+    "id": "ghostty",
+    "name": "Ghostty",
+    "description": "高速 GPU 渲染终端，Zig 编写",
+    "detect": "ls /Applications/Ghostty.app 2>/dev/null || which ghostty 2>/dev/null",
+    "version_cmd": "ghostty --version 2>/dev/null | head -1",
+    "install": {
+      "darwin": "brew install --cask ghostty",
+      "linux": "sudo apt-get install -y ghostty"
+    },
+    "homepage": "https://ghostty.org",
+    "has_config": true,
+    "required_fonts": ["MesloLGS NF", "JetBrainsMono Nerd Font"]
+  },
+  {
+    "id": "iterm2",
+    "name": "iTerm2",
+    "description": "macOS 上功能丰富的终端模拟器",
+    "detect": "ls /Applications/iTerm.app 2>/dev/null",
+    "version_cmd": "",
+    "install": {
+      "darwin": "brew install --cask iterm2"
+    },
+    "homepage": "https://iterm2.com",
+    "has_config": false
+  },
+  {
+    "id": "alacritty",
+    "name": "Alacritty",
+    "description": "GPU 加速的跨平台终端",
+    "detect": "which alacritty 2>/dev/null || ls /Applications/Alacritty.app 2>/dev/null",
+    "version_cmd": "alacritty --version 2>/dev/null | head -1",
+    "install": {
+      "darwin": "brew install --cask alacritty",
+      "linux": "sudo apt-get install -y alacritty"
+    },
+    "homepage": "https://alacritty.org",
+    "has_config": false
+  },
+  {
+    "id": "warp",
+    "name": "Warp",
+    "description": "AI 驱动的现代终端",
+    "detect": "ls /Applications/Warp.app 2>/dev/null",
+    "version_cmd": "",
+    "install": {
+      "darwin": "brew install --cask warp"
+    },
+    "homepage": "https://warp.dev",
+    "has_config": false
+  },
+  {
+    "id": "kitty",
+    "name": "Kitty",
+    "description": "GPU 加速终端，支持图片显示",
+    "detect": "which kitty 2>/dev/null",
+    "version_cmd": "kitty --version 2>/dev/null | head -1",
+    "install": {
+      "darwin": "brew install --cask kitty",
+      "linux": "curl -L https://sw.kovidgoyal.net/kitty/installer.sh | sh /dev/stdin"
+    },
+    "homepage": "https://sw.kovidgoyal.net/kitty/",
+    "has_config": false
+  },
+  {
+    "id": "wezterm",
+    "name": "WezTerm",
+    "description": "Rust 编写的跨平台终端模拟器",
+    "detect": "which wezterm 2>/dev/null || ls /Applications/WezTerm.app 2>/dev/null",
+    "version_cmd": "wezterm --version 2>/dev/null | head -1",
+    "install": {
+      "darwin": "brew install --cask wezterm",
+      "linux": "sudo apt-get install -y wezterm"
+    },
+    "homepage": "https://wezfurlong.org/wezterm/",
+    "has_config": false
+  }
+]
