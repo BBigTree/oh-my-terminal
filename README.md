@@ -2,45 +2,79 @@
 
 终端环境一键配置工具，自动化搭建 ZSH 终端开发环境。
 
-## 功能
+## 执行流程：Plan → Review → Execute → Summary
 
-| 步骤 | 说明 |
-|------|------|
-| 系统信息 | 展示 OS、Shell、终端模拟器、工具版本等 |
-| oh-my-zsh | 检测 / 安装 / 配置 oh-my-zsh，多选插件和主题 |
-| 终端软件 | 检测主流终端（Ghostty、iTerm2、Alacritty 等），可选安装 |
-| Ghostty 配置 | 安装 Ghostty 时可选部署配置 + Nerd Font 字体 |
-| tmux | 检测 / 安装 tmux |
-| 字体 | Nerd Font 字体安装 |
+```
+┌──────────────────────────────────────────────────────┐
+│  Phase 1: Plan 收集选择 (不安装)                       │
+│                                                      │
+│  module_info_run()          显示系统信息               │
+│  module_oh_my_zsh_plan()    询问 oh-my-zsh 配置        │
+│  module_terminals_plan()    询问终端软件选择            │
+│  module_tmux_plan()         询问 tmux 安装             │
+│         │                                            │
+│         ▼ 全部选择存入 TASKS[] 队列                    │
+├──────────────────────────────────────────────────────┤
+│  Phase 2: Review 审查计划                              │
+│                                                      │
+│  task_print_plan()          展示所有待执行操作          │
+│  ui_confirm "确认执行？"     用户最终确认              │
+├──────────────────────────────────────────────────────┤
+│  Phase 3: Execute 统一执行                             │
+│                                                      │
+│  task_execute_all()         遍历 TASKS[] 逐个执行      │
+│         │                                            │
+│         ▼ 每个操作的结果存入 RESULT_ITEMS[]            │
+├──────────────────────────────────────────────────────┤
+│  Phase 4: Summary 结果汇总                             │
+│                                                      │
+│  result_print_summary()     输出成功/失败/跳过          │
+│                              失败项显示官网+安装方式     │
+└──────────────────────────────────────────────────────┘
+```
+
+**关键设计：先收集，后执行。** Phase 1 只做交互收集，不触碰系统；用户在 Phase 2 看到完整计划并确认后，Phase 3 才统一执行安装。
 
 ## 目录结构
 
 ```
 oh-my-terminal/
 ├── bin/
-│   └── oh-my-terminal.sh       # 入口脚本
+│   └── oh-my-terminal.sh       # 入口脚本 (Plan→Review→Execute→Summary)
 ├── lib/
 │   ├── ui.sh                   # UI 工具（颜色、提示、多选）
 │   ├── logger.sh               # 日志（终端 + 文件）
 │   ├── utils.sh                # 通用工具（JSON 解析、备份、结果追踪）
-│   └── system.sh               # 系统信息采集
+│   ├── system.sh               # 系统信息采集
+│   └── tasks.sh                # 任务队列（收集→审查→执行）
 ├── modules/
 │   ├── info.sh                 # 系统信息展示
-│   ├── oh-my-zsh.sh            # oh-my-zsh 全流程
-│   ├── terminals.sh            # 终端软件检测与安装
-│   ├── tmux.sh                 # tmux 检测与安装
-│   └── fonts.sh                # 字体安装
+│   ├── oh-my-zsh.sh            # oh-my-zsh: plan + exec_*
+│   ├── terminals.sh            # 终端软件: plan + exec_*
+│   ├── tmux.sh                 # tmux: plan + exec_*
+│   └── fonts.sh                # 字体: exec_font
 ├── config/
 │   ├── terminals.json          # 终端软件定义
 │   ├── oh-my-zsh-plugins.json  # 插件定义
 │   └── oh-my-zsh-themes.json   # 主题定义
 ├── configs/
-│   ├── zshrc.template          # .zshrc 模板
+│   ├── zshrc.template          # .zshrc 模板（占位符替换）
 │   ├── p10k.zsh                # Powerlevel10k 配置
 │   └── ghostty/
 │       └── config              # Ghostty 配置
 └── results/                    # 日志 & 备份输出
 ```
+
+## 每个模块的两阶段结构
+
+每个模块都有 `module_xxx_plan()` 和 `exec_xxx()` 函数：
+
+| 模块 | Plan 函数 | Exec 函数 |
+|------|----------|-----------|
+| oh-my-zsh | `module_oh_my_zsh_plan()` | `exec_omz_install` / `exec_omz_plugin` / `exec_omz_theme` / `exec_omz_deploy` / `exec_omz_p10k` |
+| terminals | `module_terminals_plan()` | `exec_terminal` / `exec_ghostty_config` |
+| tmux | `module_tmux_plan()` | `exec_tmux` |
+| fonts | (由 terminals plan 调用) | `exec_font` |
 
 ## 使用
 
@@ -53,7 +87,7 @@ bash bin/oh-my-terminal.sh
 
 ### 添加终端软件
 
-编辑 `config/terminals.json`，添加新条目：
+编辑 `config/terminals.json`：
 
 ```json
 {
@@ -91,23 +125,9 @@ bash bin/oh-my-terminal.sh
 - `fpath_line`: 需要额外添加的 fpath 行（如 zsh-completions）
 - `extra_source`: 需要在 oh-my-zsh source 之后额外 source 的文件（如 zsh-syntax-highlighting）
 
-### 修改 .zshrc 模板
-
-编辑 `configs/zshrc.template`，使用以下占位符：
-- `{{ZSH_THEME}}` — 主题配置行
-- `{{PLUGINS}}` — plugins 数组行
-- `{{FPATH_LINES}}` — fpath 额外配置
-- `{{EXTRA_SOURCES}}` — 额外 source 行
-
 ## 依赖
 
 - macOS / Linux
 - python3（JSON 解析，macOS 自带）
 - git（插件/主题安装）
 - Homebrew（macOS 推荐包管理器）
-
-## 注意
-
-- 覆盖配置前会自动备份到 `results/backup_*/` 目录
-- 安装失败的项目会在最终汇总中显示官网地址和手动安装方式
-- 所有操作均可跳过，不会强制安装

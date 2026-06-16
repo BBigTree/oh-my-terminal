@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # modules/terminals.sh - Step 2: Terminal app detection & installation
+# Two-phase: module_terminals_plan() collects tasks, exec_* functions execute
 
-# ── Check if a terminal app is installed ────────────────
+# ════════════════════════════════════════════════════════
+#  Helpers
+# ════════════════════════════════════════════════════════
+
 _terminal_detect() {
     local json_file="$1"
     local idx="$2"
@@ -13,81 +17,65 @@ _terminal_detect() {
     eval "$detect" &>/dev/null
 }
 
-# ── Install a terminal app ─────────────────────────────
-_terminal_install() {
+_terminal_find_idx() {
     local json_file="$1"
-    local idx="$2"
-    local name
-    name=$(json_field "$json_file" "$idx" "name")
-    local install_cmd
-    install_cmd=$(json_install_cmd "$json_file" "$idx")
-
-    if [[ -z "$install_cmd" ]]; then
-        log_warn "$name: 当前系统 (${OS}) 暂不支持自动安装"
-        return 1
-    fi
-
-    log_step "正在安装 $name ..."
-    if eval "$install_cmd" &>/dev/null; then
-        log_info "$name 安装成功"
-        return 0
-    else
-        log_error "$name 安装失败"
-        return 1
-    fi
+    local target_id="$2"
+    local i
+    for ((i = 0; i < $(json_len "$json_file"); i++)); do
+        if [[ "$(json_field "$json_file" "$i" "id")" == "$target_id" ]]; then
+            echo "$i"
+            return 0
+        fi
+    done
+    echo ""
+    return 1
 }
 
-# ── Ghostty-specific config ────────────────────────────
-_terminal_ghostty_config() {
-    local ghostty_dir="$HOME/.config/ghostty"
-    local src_config="$PROJECT_DIR/configs/ghostty/config"
-    local required_fonts
-    required_fonts=("MesloLGS NF" "JetBrainsMono Nerd Font")
+# ════════════════════════════════════════════════════════
+#  Phase 1: Plan — detect, multi-select, queue tasks
+# ════════════════════════════════════════════════════════
 
+_terminal_plan_ghostty() {
+    local src_config="$PROJECT_DIR/configs/ghostty/config"
     if [[ ! -f "$src_config" ]]; then
-        log_warn "Ghostty 配置文件不存在，跳过"
         return
     fi
 
-    if ui_confirm "是否安装 oh-my-terminal 的 Ghostty 配置？" "Y"; then
-        # Install required fonts first
-        ui_subtitle "Ghostty 所需字体"
-        local font_list=""
-        for fn in "${required_fonts[@]}"; do
-            if sys_font_installed "$fn"; then
-                log_skip "字体 $fn 已安装"
-            else
-                font_list="$font_list\n  • $fn"
-            fi
-        done
-
-        if [[ -n "$font_list" ]]; then
-            echo -e "  需要安装以下字体:${font_list}"
-            ui_blank
-            if ui_confirm "是否安装缺少的字体？" "Y"; then
-                # Source fonts module
-                source "$PROJECT_DIR/modules/fonts.sh"
-                module_fonts_run "${required_fonts[@]}"
-            fi
-        fi
-
-        # Deploy config
-        mkdir -p "$ghostty_dir"
-        if [[ -f "$ghostty_dir/config" ]]; then
-            local bak
-            bak=$(backup_file "$ghostty_dir/config")
-            log_info "已备份 Ghostty config → $bak"
-        fi
-        cp "$src_config" "$ghostty_dir/config"
-        log_info "Ghostty 配置已部署"
-        result_add "success" "Ghostty 配置"
-    else
-        result_add "skip" "Ghostty 配置"
+    if ! ui_confirm "是否安装 oh-my-terminal 的 Ghostty 配置？" "Y"; then
+        return
     fi
+
+    # Check required fonts
+    local required_fonts=("MesloLGS NF" "JetBrainsMono Nerd Font")
+    local missing_fonts=()
+
+    local fn
+    for fn in "${required_fonts[@]}"; do
+        if sys_font_installed "$fn"; then
+            log_skip "字体 $fn 已安装"
+        else
+            missing_fonts+=("$fn")
+        fi
+    done
+
+    if [[ ${#missing_fonts[@]} -gt 0 ]]; then
+        ui_blank
+        echo -e "  ${DIM}Ghostty 配置需要以下字体:${RESET}"
+        for fn in "${missing_fonts[@]}"; do
+            echo -e "    • $fn"
+        done
+        ui_blank
+        if ui_confirm "是否安装缺少的字体？" "Y"; then
+            for fn in "${missing_fonts[@]}"; do
+                task_add "font" "安装字体: $fn" "$fn"
+            done
+        fi
+    fi
+
+    task_add "ghostty_config" "部署 Ghostty 配置"
 }
 
-# ── Main entry ─────────────────────────────────────────
-module_terminals_run() {
+module_terminals_plan() {
     ui_title "终端软件"
 
     local json_file="$PROJECT_DIR/config/terminals.json"
@@ -105,10 +93,9 @@ module_terminals_run() {
 
     OS=$(sys_os)
 
-    # ── Check which are installed ──
-    local installed_count=0
-    local not_installed=()  # indices
-    local display_items=()  # for multi-select
+    # ── Detect installed vs not ──
+    local not_installed_indices=()
+    local display_items=()
 
     local i
     for ((i = 0; i < total; i++)); do
@@ -118,7 +105,6 @@ module_terminals_run() {
         tdesc=$(json_field "$json_file" "$i" "description")
 
         if _terminal_detect "$json_file" "$i"; then
-            # Try to get version
             local ver=""
             local ver_cmd
             ver_cmd=$(json_field "$json_file" "$i" "version_cmd")
@@ -126,23 +112,16 @@ module_terminals_run() {
                 ver=$(eval "$ver_cmd" 2>/dev/null | head -1 || true)
             fi
             log_skip "$tname $( [[ -n "$ver" ]] && echo "($ver)" )"
-            ((installed_count++)) || true
         else
-            local install_cmd
-            install_cmd=$(json_install_cmd "$json_file" "$i")
-            local install_hint=""
-            if [[ -n "$install_cmd" ]]; then
-                install_hint="安装: $install_cmd"
-            fi
-            not_installed+=("$i")
+            not_installed_indices+=("$i")
             display_items+=("${tid}|${tname}|${tdesc}")
         fi
     done
 
     # ── All installed? ──
-    if [[ ${#not_installed[@]} -eq 0 ]]; then
+    if [[ ${#not_installed_indices[@]} -eq 0 ]]; then
         ui_blank
-        log_info "所有检测的终端软件均已安装，自动跳过"
+        log_info "所有终端软件均已安装，自动跳过"
         return
     fi
 
@@ -150,37 +129,87 @@ module_terminals_run() {
     ui_blank
     ui_multi_select "请选择要安装的终端软件:" "${display_items[@]}"
 
-    if [[ ${#MULTI_SELECT_RESULT[@]} -eq 0 ]]; then
-        result_add "skip" "终端软件安装"
+    # ── Queue tasks ──
+    local selected_id
+    for selected_id in "${MULTI_SELECT_RESULT[@]}"; do
+        local idx
+        idx=$(_terminal_find_idx "$json_file" "$selected_id")
+        if [[ -z "$idx" ]]; then
+            continue
+        fi
+        local tname
+        tname=$(json_field "$json_file" "$idx" "name")
+        task_add "terminal" "安装终端: $tname" "$selected_id"
+
+        # Special: Ghostty config
+        if [[ "$selected_id" == "ghostty" ]]; then
+            ui_blank
+            _terminal_plan_ghostty
+            ui_blank
+        fi
+    done
+}
+
+# ════════════════════════════════════════════════════════
+#  Phase 2: Exec — actual execution
+# ════════════════════════════════════════════════════════
+
+exec_terminal() {
+    local label="$1"
+    local terminal_id="$2"
+    local json_file="$PROJECT_DIR/config/terminals.json"
+
+    local idx
+    idx=$(_terminal_find_idx "$json_file" "$terminal_id")
+    if [[ -z "$idx" ]]; then
+        result_add "fail" "$label" "未找到终端定义: $terminal_id"
         return
     fi
 
-    # ── Install selected ──
-    for selected_id in "${MULTI_SELECT_RESULT[@]}"; do
-        # Find matching index
-        for idx in "${not_installed[@]}"; do
-            local tid
-            tid=$(json_field "$json_file" "$idx" "id")
-            if [[ "$tid" == "$selected_id" ]]; then
-                local tname
-                tname=$(json_field "$json_file" "$idx" "name")
+    # Already installed?
+    if _terminal_detect "$json_file" "$idx"; then
+        log_skip "$label 已安装"
+        result_add "skip" "$label"
+        return
+    fi
 
-                if _terminal_install "$json_file" "$idx"; then
-                    result_add "success" "$tname"
+    local install_cmd
+    install_cmd=$(json_install_cmd "$json_file" "$idx")
+    if [[ -z "$install_cmd" ]]; then
+        result_add "fail" "$label" "当前系统 (${OS}) 不支持自动安装"
+        return
+    fi
 
-                    # Special handling for Ghostty
-                    if [[ "$tid" == "ghostty" ]]; then
-                        ui_blank
-                        _terminal_ghostty_config
-                    fi
-                else
-                    local homepage install_cmd
-                    homepage=$(json_field "$json_file" "$idx" "homepage")
-                    install_cmd=$(json_install_cmd "$json_file" "$idx")
-                    result_add "fail" "$tname" "官网: ${homepage}\n  手动安装: ${install_cmd}"
-                fi
-                break
-            fi
-        done
-    done
+    log_step "正在安装 ..."
+    if eval "$install_cmd" &>/dev/null; then
+        log_info "$label 成功"
+        result_add "success" "$label"
+    else
+        local homepage
+        homepage=$(json_field "$json_file" "$idx" "homepage")
+        result_add "fail" "$label" \
+            "官网: ${homepage}\n  手动安装: ${install_cmd}"
+    fi
+}
+
+exec_ghostty_config() {
+    local label="$1"
+    local ghostty_dir="$HOME/.config/ghostty"
+    local src_config="$PROJECT_DIR/configs/ghostty/config"
+
+    if [[ ! -f "$src_config" ]]; then
+        result_add "skip" "$label"
+        return
+    fi
+
+    mkdir -p "$ghostty_dir"
+    if [[ -f "$ghostty_dir/config" ]]; then
+        local bak
+        bak=$(backup_file "$ghostty_dir/config")
+        log_info "已备份 Ghostty config → $bak"
+    fi
+
+    cp "$src_config" "$ghostty_dir/config"
+    log_info "$label 成功"
+    result_add "success" "$label"
 }

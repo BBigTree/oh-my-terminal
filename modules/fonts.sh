@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # modules/fonts.sh - Nerd Font detection & installation
+# Two-phase: fonts are queued during terminal Ghostty planning,
+#            exec_font() does the actual install
 
 # Font cask name mapping (font name → brew cask name)
 declare -a FONT_CASK_MAP
@@ -21,65 +23,39 @@ _font_cask_name() {
             return 0
         fi
     done
-    # Default: try converting name to cask format
+    # Default: convert name to cask format
     echo "font-$(echo "$font_name" | tr '[:upper:]' '[:lower:]' | sed 's/ /-/g')"
 }
 
-_font_install_one() {
-    local font_name="$1"
+# ════════════════════════════════════════════════════════
+#  Phase 2: Exec
+# ════════════════════════════════════════════════════════
+
+exec_font() {
+    local label="$1"
+    local font_name="$2"
+
+    if sys_font_installed "$font_name"; then
+        log_skip "$label 已安装"
+        result_add "skip" "$label"
+        return
+    fi
+
     local cask_name
     cask_name=$(_font_cask_name "$font_name")
 
-    if sys_font_installed "$font_name"; then
-        log_skip "字体 $font_name 已安装"
-        return 0
-    fi
-
-    log_step "正在安装字体 $font_name ..."
+    log_step "正在安装 ..."
 
     if [[ "$(sys_os)" == "darwin" ]] && sys_has_brew; then
         if brew install --cask "$cask_name" &>/dev/null; then
-            log_info "字体 $font_name 安装成功"
-            return 0
+            log_info "$label 成功"
+            result_add "success" "$label"
         else
-            log_error "字体 $font_name 安装失败"
-            return 1
+            result_add "fail" "$label" \
+                "官网: https://www.nerdfonts.com\n  手动安装: brew install --cask $cask_name"
         fi
     else
-        log_warn "字体自动安装仅支持 macOS + Homebrew"
-        return 1
+        result_add "fail" "$label" \
+            "字体自动安装仅支持 macOS + Homebrew\n  官网: https://www.nerdfonts.com"
     fi
-}
-
-# Can be called with explicit font list: module_fonts_run "Font1" "Font2" ...
-# Or with no args to run interactively
-module_fonts_run() {
-    local fonts=("$@")
-
-    if [[ ${#fonts[@]} -eq 0 ]]; then
-        ui_title "字体"
-        # Interactive: show all available fonts and let user select
-        local items=()
-        local entry
-        for entry in "${FONT_CASK_MAP[@]}"; do
-            IFS='|' read -r fn cask <<< "$entry"
-            local status="未安装"
-            if sys_font_installed "$fn"; then
-                status="已安装"
-            fi
-            items+=("${fn}|${fn}|${status}")
-        done
-        ui_multi_select "请选择要安装的 Nerd Font 字体:" "${items[@]}"
-        fonts=("${MULTI_SELECT_RESULT[@]}")
-    fi
-
-    for fn in "${fonts[@]}"; do
-        if _font_install_one "$fn"; then
-            result_add "success" "字体 $fn"
-        else
-            local cask
-            cask=$(_font_cask_name "$fn")
-            result_add "fail" "字体 $fn" "官网: https://www.nerdfonts.com\n  手动安装: brew install --cask $cask"
-        fi
-    done
 }
